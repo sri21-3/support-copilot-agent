@@ -1,0 +1,25 @@
+{
+  "name": "Support Copilot — Neural IT Command Center",
+  "short_name": "Support Copilot",
+  "description": "Futuristic AI IT Support, Autonomous Triage, Enterprise Vector Runbooks, and App Patch Hub.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#060913",
+  "theme_color": "#06b6d4",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#06b6d4" />
+  <title>Support Copilot — Neural IT Command Center</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="aurora-bg"></div>
+  <div class="grid-overlay"></div>
+
+  <div class="app-shell">
+    <!-- Futuristic Glass Sidebar -->
+    <aside class="sidebar glass">
+      <div class="brand">
+        <div class="logo-ring">
+          <img src="/icon-192.png" alt="Support Copilot" class="brand-logo" />
+        </div>
+        <div>
+          <h1>SUPPORT COPILOT</h1>
+          <p class="badge-sub">NEURAL IT COMMAND</p>
+        </div>
+      </div>
+
+      <div class="connection-pill">
+        <span class="pulse-dot" id="backendDot"></span>
+        <span id="backendStatusText">BACKEND ONLINE</span>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-btn active" data-view="chat">
+          <span class="nav-icon">◈</span> Neural Triage
+        </button>
+        <button class="nav-btn" data-view="apps">
+          <span class="nav-icon">⚡</span> App &amp; Patch Hub
+        </button>
+        <button class="nav-btn" data-view="kb">
+          <span class="nav-icon">❖</span> Runbook Vault
+        </button>
+        <button class="nav-btn" data-view="records">
+          <span class="nav-icon">◎</span> Telemetry &amp; Logs
+        </button>
+      </nav>
+
+      <button id="newChatBtn" class="ghost-btn full-width">＋ New Triage Session</button>
+
+      <div class="status-card glass-inner">
+        <div class="status-title">SYSTEM TELEMETRY</div>
+        <div id="liveStatusText" class="status-text">Awaiting command...</div>
+        <div id="statusBar" class="progress-track hidden">
+          <div class="progress-bar"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="installPwaBtn" class="neon-btn full-width hidden">⬇ Install Windows PWA</button>
+        <div class="footer-row">
+          <button id="themeToggleBtn" class="ghost-btn">☀ Light</button>
+          <button id="openSettingsBtn" class="ghost-btn">⚙ Config</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <!-- VIEW 1: NEURAL TRIAGE CHAT -->
+      <section id="view-chat" class="view active">
+        <header class="view-header">
+          <div>
+            <h2>Neural IT Support Triage</h2>
+            <p class="subtitle">Autonomous diagnosis, screenshot OCR (Ctrl+V), &amp; instant Windows remediation</p>
+          </div>
+          <span class="hud-tag">AI ENGINE • GROQ + FAISS</span>
+        </header>
+
+        <div id="chatFeed" class="chat-feed glass"></div>
+
+        <div class="chips-row">
+          <button class="chip" data-prompt="Excel keeps freezing">❄ Excel keeps freezing</button>
+          <button class="chip" data-prompt="Wi-Fi or VPN is not working">🌐 Wi-Fi / VPN offline</button>
+          <button class="chip" data-prompt="Install 7-Zip">⬇ Install 7-Zip</button>
+          <button class="chip" data-prompt="Check for app updates">⟳ Scan updates</button>
+        </div>
+
+        <div id="attachPreview" class="attach-preview glass hidden">
+          <img id="attachThumb" alt="Screenshot preview" />
+          <span id="attachName">Screenshot attached</span>
+          <button id="removeAttachBtn" class="icon-btn">✕</button>
+        </div>
+
+        <div class="composer glass">
+          <label class="upload-label" title="Upload Screenshot">
+            🖼 Capture
+            <input id="screenshotFileInput" type="file" accept="image/*" hidden />
+          </label>
+          <textarea
+            id="chatInput"
+            rows="2"
+            placeholder="Describe any computer issue, paste a screenshot (Ctrl+V), or command an app install..."
+          ></textarea>
+          <button id="sendBtn" class="neon-btn">Transmit ➤</button>
+        </div>
+      </section>
+
+      <!-- VIEW 2: APP & PATCH HUB -->
+      <section id="view-apps" class="view">
+        <header class="view-header">
+          <div>
+            <h2>App &amp; Patch Hub</h2>
+            <p class="subtitle">Zero-touch Windows software deployment &amp; patch management via winget</p>
+          </div>
+        </header>
+
+        <div class="card glass">
+          <h3>Deploy or Remove Application</h3>
+          <div class="inline-form">
+            <input id="appNameInput" type="text" placeholder="Enter application name (e.g., Notepad++, VLC, 7-Zip)..." />
+            <button id="installAppBtn" class="neon-btn">Deploy / Install</button>
+            <button id="uninstallAppBtn" class="danger-btn">Uninstall</button>
+          </div>
+          <p id="appActionResult" class="muted-note"></p>
+        </div>
+
+        <div class="card glass grow-card">
+          <div class="card-header-row">
+            <h3>Pending System &amp; App Patches</h3>
+            <div class="btn-group">
+              <button id="checkUpdatesBtn" class="ghost-btn">⟳ Scan Updates</button>
+              <button id="applyUpdatesBtn" class="neon-btn" disabled>Patch Selected</button>
+            </div>
+          </div>
+          <p id="updatesStatus" class="muted-note">Click "Scan Updates" to query available Windows updates.</p>
+          <div id="updatesList" class="scroll-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: ENTERPRISE RUNBOOK VAULT -->
+      <section id="view-kb" class="view">
+        <header class="view-header">
+          <div>
+            <h2>Enterprise Runbook Vault</h2>
+            <p class="subtitle">Ingest internal Markdown (.md) runbooks — auto-vectorized into FAISS embeddings</p>
+          </div>
+        </header>
+
+        <div class="card glass">
+          <div class="card-header-row">
+            <h3>Ingest Internal App Documentation</h3>
+            <label class="neon-btn upload-btn">
+              📄 Upload Markdown (.md)
+              <input id="kbFileInput" type="file" accept=".md,.txt" multiple hidden />
+            </label>
+          </div>
+          <p id="kbStatusMsg" class="muted-note"></p>
+
+          <div class="kb-editor-grid">
+            <div class="inline-form">
+              <input id="kbFilenameInput" type="text" placeholder="Runbook filename (e.g., sap_erp_login_fix.md)" />
+              <button id="saveKbBtn" class="neon-btn">Save &amp; Vectorize</button>
+            </div>
+            <textarea id="kbContentInput" rows="6"># Internal App Troubleshooting
+
+## Symptoms
+- 
+
+## Resolution Steps
+1. 
+</textarea>
+          </div>
+        </div>
+
+        <div class="card glass grow-card">
+          <div class="card-header-row">
+            <h3>Active Vectorized Runbooks</h3>
+            <button id="refreshKbBtn" class="ghost-btn">⟳ Refresh</button>
+          </div>
+          <div id="kbFilesList" class="scroll-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: TELEMETRY & RECORDS -->
+      <section id="view-records" class="view">
+        <header class="view-header">
+          <div>
+            <h2>Incident Telemetry &amp; Logs</h2>
+            <p class="subtitle">Cumulative resolution metrics &amp; latest 10 stored incidents</p>
+          </div>
+          <button id="refreshRecordsBtn" class="ghost-btn">⟳ Refresh</button>
+        </header>
+
+        <div class="stats-grid">
+          <div class="stat-card glass">
+            <span class="stat-label">ISSUES SOLVED (ALL TIME)</span>
+            <span id="statSolved" class="stat-value cyan-glow">0</span>
+          </div>
+          <div class="stat-card glass">
+            <span class="stat-label">TOTAL ISSUES LOGGED</span>
+            <span id="statTotal" class="stat-value">0</span>
+          </div>
+          <div class="stat-card glass">
+            <span class="stat-label">STORED RECORDS CAP</span>
+            <span id="statStored" class="stat-value">0 / 10</span>
+          </div>
+        </div>
+        <div id="statByType" class="card glass muted-note"></div>
+
+        <div class="card glass grow-card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Incident ID</th>
+                <th>Issue Name</th>
+                <th>Issue Type</th>
+                <th>Status</th>
+                <th>Duration (s)</th>
+              </tr>
+            </thead>
+            <tbody id="recordsTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-card glass">
+      <h3>System Configuration</h3>
+      <label>Groq API Key</label>
+      <input id="settingsApiKey" type="password" placeholder="Enter new key or leave blank to keep existing" />
+      <label>LLM Model</label>
+      <input id="settingsModel" type="text" placeholder="openai/gpt-oss-20b" />
+      <label>Tech Team Email</label>
+      <input id="settingsEmail" type="email" placeholder="tech-support@example.com" />
+      <p id="settingsStatus" class="muted-note"></p>
+      <div class="modal-actions">
+        <button id="closeSettingsBtn" class="ghost-btn">Cancel</button>
+        <button id="saveSettingsBtn" class="neon-btn">Save Config</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

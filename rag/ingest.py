@@ -1,11 +1,15 @@
+from __future__ import annotations
+
 from pathlib import Path
 import re
 import shutil
-from typing import Any
-from langchain_huggingface import HuggingFaceEmbeddings
+from typing import TYPE_CHECKING, Any
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+if TYPE_CHECKING:
+    from langchain_huggingface import HuggingFaceEmbeddings
 
 from config.settings import (
     CHUNK_OVERLAP,
@@ -62,14 +66,10 @@ def split_documents(
 
 
 def get_embeddings_model(model_name: str = EMBEDDING_MODEL) -> HuggingFaceEmbeddings:
-    """Create the embedding model used to vectorize runbook chunks."""
-    try:
-        return HuggingFaceEmbeddings(
-            model_name=model_name,
-            model_kwargs={"local_files_only": True},
-        )
-    except Exception:
-        return HuggingFaceEmbeddings(model_name=model_name)
+    """Return the shared, cached embedding model used to vectorize runbook chunks."""
+    from rag.retriever import _load_embeddings
+
+    return _load_embeddings(model_name)
 
 
 def build_and_save_vectorstore(

@@ -1,4 +1,5 @@
 import re
+import shutil
 import subprocess
 import sys
 from typing import Any, Literal
@@ -7,7 +8,7 @@ import webbrowser
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 
-from agent.diagnostics import collect_safe_system_diagnostics
+from agent.diagnostics import collect_safe_system_diagnostics, inspect_live_system_state
 from config.settings import get_active_model
 from rag.retriever import format_kb_context, retrieve_kb_chunks
 from storage.sqlite_store import get_chat_history, save_chat_message
@@ -34,24 +35,34 @@ def _get_llm(temperature: float = 0.2) -> ChatGroq:
 
 
 def classify_issue_from_kb(user_text: str) -> dict[str, Any]:
-    """Classify a user issue into System, App, Network, or Configuration using kb_docs."""
+    """Inspect live device state, check kb_docs, and classify the issue accurately."""
+    live_state = inspect_live_system_state(user_text)
     chunks = retrieve_kb_chunks(user_text)
     kb_context = format_kb_context(chunks)
 
     llm = _get_llm(temperature=0.0)
     prompt = (
-        "Read the user's problem and the reference guide below.\n"
-        "Classify the problem into EXACTLY ONE category:\n"
+        "Read the user's message, the LIVE SYSTEM CHECK from their actual computer, and the reference guide.\n"
+        "IMPORTANT RULES:\n"
+        "1. Base your answer STRICTLY on what the LIVE SYSTEM CHECK actually shows. Never guess or invent.\n"
+        "   - For example, if WIFI shows 'connected' and DNS_INTERNET_OK is True and VPN_FOUND is False, "
+        "tell the user in plain everyday language that you checked their device, Wi-Fi is connected and working, "
+        "and no VPN is installed — then ask if a specific website or app is having trouble.\n"
+        "   - Do NOT tell the user to restart a VPN or switch Wi-Fi if Wi-Fi is connected and no VPN exists.\n"
+        "2. Classify the problem into EXACTLY ONE category:\n"
         "- System (computer slowness, freezing, restarting, screen issues, full storage)\n"
         "- App (a specific program crashing, freezing, or a file not opening properly)\n"
         "- Network (internet dropping, slow connection, trouble reaching websites or work portals)\n"
-        "- Configuration (wrong settings, account/sign-in setup, or preferences)\n\n"
-        "Write a 1-2 sentence everyday explanation for the user (no jargon) and a short technical note.\n\n"
+        "- Configuration (wrong settings, account/sign-in setup, or preferences)\n"
+        "3. Set STATUS to HEALTHY if the live check shows everything requested is actually working normally; "
+        "otherwise set STATUS to ISSUE_FOUND.\n\n"
         "Respond in this exact format:\n"
         "CATEGORY: <System|App|Network|Configuration>\n"
-        "USER_SUMMARY: <simple everyday explanation>\n"
+        "STATUS: <HEALTHY|ISSUE_FOUND>\n"
+        "USER_SUMMARY: <simple everyday explanation of what you found after checking>\n"
         "TECH_NOTE: <short technical note for tech team>\n\n"
-        f"User problem:\n{user_text}\n\n"
+        f"User message:\n{user_text}\n\n"
+        f"LIVE SYSTEM CHECK:\n{live_state}\n\n"
         f"Reference guide:\n{kb_context}"
     )
 
@@ -64,8 +75,9 @@ def classify_issue_from_kb(user_text: str) -> dict[str, Any]:
     raw = response.content.strip()
 
     category: IssueCategory = "App"
+    status = "ISSUE_FOUND"
     user_summary = "It looks like something is not working smoothly on your computer."
-    tech_note = f"Classified from KB context for query: {user_text[:120]}"
+    tech_note = f"Live check: {live_state[:180]}"
 
     for line in raw.splitlines():
         clean_line = line.strip()
@@ -74,6 +86,10 @@ def classify_issue_from_kb(user_text: str) -> dict[str, Any]:
             candidate = clean_line.split(":", 1)[1].strip().title()
             if candidate in VALID_CATEGORIES:
                 category = candidate  # type: ignore[assignment]
+        elif upper_line.startswith("STATUS:"):
+            val = clean_line.split(":", 1)[1].strip().upper()
+            if val in {"HEALTHY", "ISSUE_FOUND"}:
+                status = val
         elif upper_line.startswith("USER_SUMMARY:"):
             val = clean_line.split(":", 1)[1].strip()
             if val:
@@ -85,8 +101,10 @@ def classify_issue_from_kb(user_text: str) -> dict[str, Any]:
 
     return {
         "category": category,
-        "user_summary": user_summary,
+        "status": status,
+        "user_summary": sanitize_user_text(user_summary),
         "tech_note": tech_note,
+        "live_state": live_state,
         "kb_context": kb_context,
     }
 
@@ -95,6 +113,8 @@ def ask_diagnostic_confirmation(classification: dict[str, Any]) -> str:
     """Ask the user in plain language to confirm starting automated troubleshooting."""
     category = classification.get("category", "App")
     summary = classification.get("user_summary", "Something on your computer needs attention.")
+    if classification.get("status") == "HEALTHY":
+        return sanitize_user_text(summary)
     return sanitize_user_text(
         f"{summary}\n\n"
         f"This looks like a {category} issue. "
@@ -268,10 +288,12 @@ def _run_winget_elevated(args: list[str], timeout: int = 180) -> tuple[int, str]
     """Run winget with UAC elevation prompt on Windows when standard install/uninstall needs admin rights."""
     if not sys.platform.startswith("win"):
         return 1, "Elevation supported on Windows only."
+    winget_exe = shutil.which("winget") or "winget"
     arg_str = " ".join(f'"{a}"' if " " in a else a for a in args)
+    escaped_exe = winget_exe.replace("'", "''")
     escaped_args = arg_str.replace("'", "''")
     ps_cmd = (
-        f"$p = Start-Process -FilePath 'winget' -ArgumentList '{escaped_args}' "
+        f"$p = Start-Process -FilePath '{escaped_exe}' -ArgumentList '{escaped_args}' "
         "-Verb RunAs -Wait -PassThru; exit $p.ExitCode"
     )
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -383,10 +405,17 @@ def handle_software_install(request_text: str, progress_cb=None) -> dict[str, An
                     install_succeeded = True
                 else:
                     if progress_cb:
-                        progress_cb(f"Requesting Windows permission to finish installing {app_name}...")
-                    rc_elev, out_elev = _run_winget_elevated([*base_args, "--silent"], timeout=240)
-                    tech_output += f"\n[Elevated rc={rc_elev}] {out_elev}".strip()
-                    install_succeeded = rc_elev == 0
+                        progress_cb(f"Launching interactive installer for {app_name}...")
+                    proc_int = _run_winget([*base_args, "--interactive"], timeout=240)
+                    tech_output += f"\n[Interactive rc={proc_int.returncode}] {(proc_int.stdout or '').strip()}"
+                    if proc_int.returncode == 0:
+                        install_succeeded = True
+                    else:
+                        if progress_cb:
+                            progress_cb(f"Requesting Windows permission to finish installing {app_name}...")
+                        rc_elev, out_elev = _run_winget_elevated([*base_args, "--silent"], timeout=240)
+                        tech_output += f"\n[Elevated rc={rc_elev}] {out_elev}".strip()
+                        install_succeeded = rc_elev == 0
             except Exception as exc:
                 tech_output = f"Install error: {exc}"
 
@@ -464,10 +493,17 @@ def handle_software_uninstall(
                 uninstall_succeeded = True
             else:
                 if progress_cb:
-                    progress_cb(f"Requesting Windows administrator approval to remove {app_name}...")
-                rc_elev, out_elev = _run_winget_elevated([*base_args, "--silent"], timeout=180)
-                tech_output += f"\n[Elevated rc={rc_elev}] {out_elev}".strip()
-                uninstall_succeeded = rc_elev == 0
+                    progress_cb(f"Launching uninstaller for {app_name}...")
+                proc_int = _run_winget([*base_args, "--interactive"], timeout=180)
+                tech_output += f"\n[Interactive rc={proc_int.returncode}] {(proc_int.stdout or '').strip()}"
+                if proc_int.returncode == 0:
+                    uninstall_succeeded = True
+                else:
+                    if progress_cb:
+                        progress_cb(f"Requesting Windows administrator approval to remove {app_name}...")
+                    rc_elev, out_elev = _run_winget_elevated([*base_args, "--silent"], timeout=180)
+                    tech_output += f"\n[Elevated rc={rc_elev}] {out_elev}".strip()
+                    uninstall_succeeded = rc_elev == 0
         except Exception as exc:
             tech_output = f"Uninstall error: {exc}"
 

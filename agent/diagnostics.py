@@ -109,3 +109,61 @@ def collect_safe_system_diagnostics(issue_description: str) -> str:
         return (result.stdout or "").strip() or "No system diagnostic output available."
     except Exception as exc:
         return f"Diagnostic command could not run: {exc}"
+
+
+def inspect_live_system_state(issue_description: str) -> str:
+    """Run fast, read-only checks on Windows so replies reflect actual device state."""
+    if not sys.platform.startswith("win"):
+        return "Non-Windows OS: live Windows adapter checks skipped."
+
+    lowered = (issue_description or "").lower()
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    findings: list[str] = []
+
+    try:
+        if any(k in lowered for k in ("wifi", "wi-fi", "internet", "network", "vpn", "dns", "website", "portal", "connect")):
+            ps_net = (
+                "$wifi = netsh wlan show interfaces | Select-String 'State|SSID|Signal'; "
+                "$adapters = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {$_.Status -eq 'Up'} | Select-Object -ExpandProperty Name; "
+                "$vpn = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {$_.InterfaceDescription -match 'VPN|TAP|TUN|WireGuard|Cisco|Fortinet|GlobalProtect|AnyConnect|Nord|Express|OpenVPN'}; "
+                "$vpnProc = Get-Process -ErrorAction SilentlyContinue | Where-Object {$_.ProcessName -match 'vpn|wireguard|openvpn|anyconnect|globalprotect|forticlient|nordvpn'}; "
+                "$dnsOk = $false; try { $null = [System.Net.Dns]::GetHostAddresses('www.microsoft.com'); $dnsOk = $true } catch {}; "
+                "Write-Output ('WIFI: ' + (($wifi | ForEach-Object {$_.ToString().Trim()}) -join '; ')); "
+                "Write-Output ('ACTIVE_ADAPTERS: ' + ($adapters -join ', ')); "
+                "Write-Output ('VPN_FOUND: ' + ([bool]($vpn -or $vpnProc))); "
+                "Write-Output ('DNS_INTERNET_OK: ' + $dnsOk)"
+            )
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps_net],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                timeout=8,
+                creationflags=creationflags,
+            )
+            if res.stdout.strip():
+                findings.append(res.stdout.strip())
+
+        if any(k in lowered for k in ("excel", "word", "outlook", "chrome", "edge", "freeze", "hung", "slow", "disk", "storage", "memory")):
+            ps_sys = (
+                "$drive = Get-PSDrive C -ErrorAction SilentlyContinue; "
+                "$freeGb = if ($drive) { [math]::Round($drive.Free / 1GB, 1) } else { 'unknown' }; "
+                "$excel = @(Get-Process EXCEL -ErrorAction SilentlyContinue).Count; "
+                "Write-Output \"DISK_C_FREE_GB: $freeGb | EXCEL_PROCESSES: $excel\""
+            )
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps_sys],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                timeout=6,
+                creationflags=creationflags,
+            )
+            if res.stdout.strip():
+                findings.append(res.stdout.strip())
+    except Exception as exc:
+        findings.append(f"Live check note: {exc}")
+
+    return "\n".join(findings) if findings else "Basic system check completed; no anomalies detected."

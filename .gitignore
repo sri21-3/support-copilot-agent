@@ -11,8 +11,11 @@ dist/
 # PyInstaller
 *.spec
 
-# Logs
+# Logs & local databases
 *.log
+*.db
+*.sqlite
+*.sqlite3
 
 # Environment variables
 .env

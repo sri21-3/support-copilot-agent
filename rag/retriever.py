@@ -1,16 +1,22 @@
+from __future__ import annotations
+
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from langchain_community.vectorstores import FAISS
-from langchain_huggingface import HuggingFaceEmbeddings
+
+if TYPE_CHECKING:
+    from langchain_huggingface import HuggingFaceEmbeddings
 
 from config.settings import EMBEDDING_MODEL, TOP_K_RESULTS, VECTORSTORE_DIR
 
 
 @lru_cache(maxsize=2)
 def _load_embeddings(model_name: str) -> HuggingFaceEmbeddings:
-    """Cache the HuggingFace embedding model in memory."""
+    """Cache the HuggingFace embedding model in memory (imported lazily; it is slow to load)."""
+    from langchain_huggingface import HuggingFaceEmbeddings
+
     try:
         return HuggingFaceEmbeddings(
             model_name=model_name,
