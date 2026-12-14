@@ -33,6 +33,9 @@ A **FastAPI Web App & installable Progressive Web App (PWA)** (plus CLI tool) bu
 support-copilot-agent/
 ├── app.py                       # CLI assistant powered by LangGraph
 ├── native_app.py                # Native Windows 11 WebView2 launcher (pywebview)
+├── build_installer.ps1          # Builds SupportCopilot.msi (WiX) & SupportCopilot-Setup.exe
+├── installer.wxs                # WiX v7 MSI installer definition
+├── installer.iss                # Inno Setup installer definition
 ├── backend/                     # FastAPI backend server (main.py)
 ├── frontend/                    # Futuristic Web & PWA frontend + auto-backend launcher (launch.py)
 ├── requirements.txt             # Python dependencies
@@ -92,3 +95,32 @@ support-copilot-agent/
    ```powershell
    python app.py
    ```
+
+---
+
+## Enterprise Windows 11 Packaging (`.msi` & Setup `.exe`)
+
+To package `native_app.py` (including `backend/`, `frontend/`, `kb_docs`, `local_vectorstore`, and Python) for Windows 11 devices **without Python installed**:
+
+### Prerequisites (Build Machine Only)
+- [WiX Toolset CLI](https://wixtoolset.org/) (`winget install WiXToolset.WiXCLI`) for `SupportCopilot.msi`
+- *(Optional)* [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`) for `SupportCopilot-Setup.exe`
+
+### Build the Installers
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build_installer.ps1
+```
+This outputs:
+- `dist\SupportCopilot.msi` — Enterprise Windows Installer (for Microsoft Intune, SCCM, GPO, or interactive install)
+- `dist\SupportCopilot-Setup.exe` — Per-user Windows Setup wizard
+
+### Enterprise Silent Deployment (`.msi`)
+- **Silent install** (installs to `C:\Program Files\SupportCopilot`, creates Desktop & Start Menu shortcuts):
+  ```powershell
+  msiexec /i SupportCopilot.msi /qn
+  ```
+- **Silent uninstall**:
+  ```powershell
+  msiexec /x SupportCopilot.msi /qn
+  ```
+- Each user's Groq API key, SQLite records, and Enterprise Knowledge Base runbooks are stored per-user in `%APPDATA%\SupportCopilot`, so standard (non-admin) users can run the app cleanly after IT deploys the `.msi`.

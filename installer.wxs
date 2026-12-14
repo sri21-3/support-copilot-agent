@@ -1,0 +1,43 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="Support Copilot"
+      Manufacturer="Support Copilot IT"
+      Version="1.0.0"
+      UpgradeCode="8D6E4A7B-3C91-4B8E-9A2F-5C7D2B1F9012"
+      Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="mszip" />
+
+    <Feature Id="MainFeature" Title="Support Copilot" Level="1">
+      <ComponentRef Id="MainExeComponent" />
+      <ComponentGroupRef Id="AppInternalFiles" />
+    </Feature>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="SupportCopilot" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Component Id="MainExeComponent" Directory="INSTALLFOLDER" Guid="B7B0F2E1-6C44-4A12-9E1D-2F4A8E7C1101">
+      <File Id="SupportCopilotExe" Source="$(var.SourceDir)\SupportCopilot.exe" KeyPath="yes" />
+      <Shortcut
+          Id="StartMenuShortcut"
+          Directory="ProgramMenuFolder"
+          Name="Support Copilot"
+          WorkingDirectory="INSTALLFOLDER"
+          Advertise="yes" />
+      <Shortcut
+          Id="DesktopShortcut"
+          Directory="DesktopFolder"
+          Name="Support Copilot"
+          WorkingDirectory="INSTALLFOLDER"
+          Advertise="yes" />
+    </Component>
+
+    <ComponentGroup Id="AppInternalFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.SourceDir)\_internal\**" />
+    </ComponentGroup>
+  </Package>
+</Wix>
